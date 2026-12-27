@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.angular/
+test-results/
+playwright-report/
+.env
+*.log
+*.xlsx
+*.xls
+*.csv
