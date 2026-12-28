@@ -68,7 +68,7 @@ export class DashboardPage {
   readonly upcoming = computed(() => {
     const now = new Date(), today = isoDay(now), limit = isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 15));
     const linked = new Set((this.due.data() ?? []).map(d => d.debtAccountId));
-    const debts = (this.accounts.data() ?? []).filter(a => !a.archived && !linked.has(a.id) && a.debt > 0).map(a => ({ name: 'Pago ' + a.name, date: a.loan?.nextDue ?? a.card?.nextDue ?? null, amount: a.loan ? (a.loan.installment ?? 0) + a.loan.insurance : a.card?.plannedPayment ?? a.debt }));
+    const debts = (this.accounts.data() ?? []).filter(a => !a.archived && !linked.has(a.id) && a.debt > 0).map(a => ({ name: 'Pago ' + a.name, date: a.loan?.nextDue ?? a.card?.nextDue ?? null, amount: a.loan ? (a.loan.installment ?? 0) + a.loan.insurance : (a.card?.statementOpen ? a.card.statementPending : a.card?.plannedPayment ?? a.debt) }));
     return [...(this.due.data() ?? []).filter(d => d.kind !== 'INCOME').map(d => ({ name: d.name, date: d.dueDate as string | null, amount: d.amount })), ...debts]
       .filter((x): x is { name: string; date: string; amount: number } => !!x.date && x.date <= limit).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 7).map(x => ({ ...x, late: x.date < today }));
   });

@@ -1,4 +1,4 @@
-import { Component, Directive, ElementRef, Injectable, booleanAttribute, effect, forwardRef, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, Directive, ElementRef, Injectable, booleanAttribute, effect, forwardRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { errorText } from '../core/api';
 import { PASTED, formatPlain, parseMoney } from '../core/format';
@@ -55,6 +55,21 @@ export class MoneyInput implements ControlValueAccessor {
   private readonly el = inject<ElementRef<HTMLInputElement>>(ElementRef).nativeElement;
   private change: (v: number | null) => void = () => {};
   private touch: () => void = () => {};
+  private readonly toasts = inject(Toasts);
+  constructor() {
+    // Un valor ilegible nunca se guarda como si estuviera vacío: se detiene el envío y se señala el campo.
+    const check = (e: Event) => {
+      if (e.target !== this.el.form || !this.el.value.trim() || parseMoney(this.el.value) !== null) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const box = this.el.closest('details');
+      if (box) box.open = true;
+      this.el.focus();
+      this.toasts.show(`«${this.el.value}» no es un valor válido. Escríbelo así: 1.234.567,89`, true);
+    };
+    document.addEventListener('submit', check, true);
+    inject(DestroyRef).onDestroy(() => document.removeEventListener('submit', check, true));
+  }
   typed(): void {
     const before = this.el.value, right = before.length - (this.el.selectionStart ?? before.length);
     this.change(parseMoney(before));

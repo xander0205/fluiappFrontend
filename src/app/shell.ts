@@ -53,7 +53,7 @@ export class Shell {
     { name: 'Día a día', links: [{ path: '/', label: 'Resumen' }, { path: '/movimientos', label: 'Movimientos' }, { path: '/recurrentes', label: 'Recurrentes' }] },
     { name: 'Lo que tienes y debes', links: [{ path: '/cuentas', label: 'Cuentas' }, { path: '/tarjetas', label: 'Tarjetas' }, { path: '/creditos', label: 'Créditos' }, { path: '/patrimonio', label: 'Patrimonio' }] },
     { name: 'Planear', links: [{ path: '/presupuesto', label: 'Presupuesto' }, { path: '/metas', label: 'Bolsillos y metas' }, { path: '/flujo', label: 'Flujo de caja' }, { path: '/simuladores', label: 'Simuladores' }] },
-    { name: 'Administrar', links: [{ path: '/reportes', label: 'Reportes' }, { path: '/importar', label: 'Importar' }, { path: '/hogar', label: 'Hogar' }, { path: '/ajustes', label: 'Ajustes' }] },
+    { name: 'Administrar', links: [{ path: '/reportes', label: 'Reportes' }, { path: '/importar', label: 'Importar' }, { path: '/entidades', label: 'Entidades' }, { path: '/hogar', label: 'Hogar' }, { path: '/ajustes', label: 'Ajustes' }] },
   ];
 
   constructor() {

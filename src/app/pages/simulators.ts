@@ -2,12 +2,12 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { Api, Loader } from '../core/api';
 import { formatDay, formatMoney, formatPlain } from '../core/format';
-import { RATE_TYPES, options } from '../core/labels';
+import { DAY_COUNTS, RATE_TYPES, options } from '../core/labels';
 import { Account, Projection } from '../core/models';
 import { Session } from '../core/session';
 import { MoneyInput, Toasts } from '../ui/ui';
 
-interface Field { key: string; label: string; kind: 'money' | 'number' | 'text' | 'rate'; value?: unknown; optional?: boolean; hint?: string }
+interface Field { key: string; label: string; kind: 'money' | 'number' | 'text' | 'rate' | 'days'; value?: unknown; optional?: boolean; hint?: string }
 interface Output { figures: { label: string; value: string; note?: string; bad?: boolean }[]; table?: { head: string[]; rows: string[][] }; notes?: string[] }
 type Values = Record<string, any>;
 interface Tool { id: string; title: string; help: string; fields: Field[]; repeat?: { key: string; label: string; start: number; min: number; max: number; fields: Field[] }; path: string; body: (v: Values) => unknown; show: (r: any, v: Values) => Output }
@@ -20,13 +20,13 @@ const m = formatMoney;
 export const TOOLS: Tool[] = [
   {
     id: 'abonos', title: 'Abonos a un crédito', help: 'Compara pagar antes el crédito o bajar la cuota.', path: '/api/simulators/prepayment',
-    fields: [{ key: 'balance', label: 'Saldo de la deuda', kind: 'money' }, ...RATE, { key: 'months', label: 'Cuotas que faltan', kind: 'number' }, { key: 'installment', label: 'Cuota actual sin seguros', kind: 'money', optional: true, hint: 'Vacío: se calcula' }, { key: 'insurance', label: 'Seguros por mes', kind: 'money', optional: true }, { key: 'monthlyExtra', label: 'Abono extra cada mes', kind: 'money', optional: true }],
+    fields: [{ key: 'balance', label: 'Saldo de la deuda', kind: 'money' }, ...RATE, { key: 'months', label: 'Cuotas que faltan', kind: 'number' }, { key: 'installment', label: 'Cuota actual sin seguros', kind: 'money', optional: true, hint: 'Vacío: se calcula' }, { key: 'insurance', label: 'Seguros por mes', kind: 'money', optional: true }, { key: 'dayCount', label: 'El banco cobra intereses por', kind: 'days', value: 'MONTH' }, { key: 'monthlyExtra', label: 'Abono extra cada mes', kind: 'money', optional: true }],
     repeat: { key: 'extras', label: 'abono único', start: 1, min: 0, max: 12, fields: [{ key: 'month', label: 'En la cuota número', kind: 'number', optional: true }, { key: 'amount', label: 'Valor del abono', kind: 'money', optional: true }] },
-    body: v => ({ balance: v['balance'], rate: rate(v), months: v['months'], installment: v['installment'] || null, insurance: v['insurance'], monthlyExtra: v['monthlyExtra'], extras: v['extras'].filter((e: Values) => e['month'] && e['amount']) }),
+    body: v => ({ balance: v['balance'], rate: rate(v), months: v['months'], installment: v['installment'] || null, insurance: v['insurance'], dayCount: v['dayCount'], paymentDay: v['paymentDay'] ?? null, monthlyExtra: v['monthlyExtra'], extras: v['extras'].filter((e: Values) => e['month'] && e['amount']) }),
     show: r => ({
       figures: [{ label: 'Ahorro si reduces el plazo', value: m(r.reduceTerm.interestSaved), note: `Terminas ${r.reduceTerm.monthsSaved} meses antes` }, { label: 'Ahorro si reduces la cuota', value: m(r.reduceInstallment.interestSaved), note: `Última cuota de ${m(r.installmentRows.at(-1)?.installment ?? 0)}` }],
       table: { head: ['Opción', 'Primera cuota', 'Meses', 'Intereses', 'Total', 'Termina'], rows: [['Sin abonos', r.base], ['Reducir plazo', r.reduceTerm], ['Reducir cuota', r.reduceInstallment]].map(([n, s]) => [n, m(s.installment), String(s.months), m(s.totalInterest), m(s.totalPaid), formatDay(s.endDate)]) },
-      notes: [`Tasa mensual equivalente: ${formatPlain(r.monthlyRatePercent)} %. El banco puede aplicar redondeos y días exactos distintos.`],
+      notes: [`Tasa mensual equivalente: ${formatPlain(r.monthlyRatePercent)} %. El banco puede aplicar redondeos distintos.`],
     }),
   },
   {
@@ -83,7 +83,7 @@ const group = (fields: Field[]) => new FormGroup(Object.fromEntries(fields.map(f
     <section class="panel"><h2>{{ tool().title }}</h2><p class="muted">{{ tool().help }}</p>
       <form [formGroup]="form()" (ngSubmit)="run()" class="grid" novalidate>
         @for (f of tool().fields; track f.key) { <ng-container [formGroup]="form()"><label class="field">{{ f.label }}
-          @switch (f.kind) { @case ('money') { <input appMoney [formControlName]="f.key"> } @case ('rate') { <select [formControlName]="f.key">@for (r of rates; track r.value) { <option [value]="r.value">{{ r.label }}</option> }</select> } @case ('text') { <input [formControlName]="f.key" maxlength="60"> } @default { <input type="number" step="any" [formControlName]="f.key"> } }
+          @switch (f.kind) { @case ('days') { <select [formControlName]="f.key">@for (r of dayCounts; track r.value) { <option [value]="r.value">{{ r.label }}</option> }</select> } @case ('money') { <input appMoney [formControlName]="f.key"> } @case ('rate') { <select [formControlName]="f.key">@for (r of rates; track r.value) { <option [value]="r.value">{{ r.label }}</option> }</select> } @case ('text') { <input [formControlName]="f.key" maxlength="60"> } @default { <input type="number" step="any" [formControlName]="f.key"> } }
           @if (f.hint) { <em>{{ f.hint }}</em> }</label></ng-container> }
         @if (tool().repeat; as rep) { @for (g of rows(); track g; let i = $index) { <fieldset class="wide" [formGroup]="g"><legend>{{ rep.label[0].toUpperCase() + rep.label.slice(1) }} {{ i + 1 }}</legend><div class="grid">
           @for (f of rep.fields; track f.key) { <label class="field">{{ f.label }}@switch (f.kind) { @case ('money') { <input appMoney [formControlName]="f.key"> } @case ('rate') { <select [formControlName]="f.key">@for (r of rates; track r.value) { <option [value]="r.value">{{ r.label }}</option> }</select> } @case ('text') { <input [formControlName]="f.key" maxlength="60"> } @default { <input type="number" step="any" [formControlName]="f.key"> } }</label> }
@@ -102,6 +102,9 @@ export class SimulatorsPage {
   readonly session = inject(Session);
   readonly tools = TOOLS;
   readonly rates = options(RATE_TYPES);
+  readonly dayCounts = options(DAY_COUNTS);
+  /** Día de pago del crédito elegido; cuenta para los intereses por días. */
+  private payDay: number | null = null;
   readonly tool = signal(TOOLS[0]);
   readonly form = signal(group(TOOLS[0].fields));
   readonly rows = signal<FormGroup[]>([]);
@@ -111,15 +114,16 @@ export class SimulatorsPage {
   readonly loans = computed(() => (this.accounts.data() ?? []).filter(a => a.loan && a.debt > 0 && !a.archived));
   constructor() { this.choose(TOOLS[0].id); }
   choose(id: string) {
+    this.payDay = null;
     const t = TOOLS.find(x => x.id === id)!;
     this.tool.set(t); this.form.set(group(t.fields)); this.result.set(null);
     this.rows.set(Array.from({ length: t.repeat?.start ?? 0 }, () => group(t.repeat!.fields)));
   }
   add() { this.rows.update(r => [...r, group(this.tool().repeat!.fields)]); }
   drop(i: number) { this.rows.update(r => r.filter((_, x) => x !== i)); }
-  fill(id: string) { const a = this.loans().find(x => x.id === id); if (a?.loan) this.form().patchValue({ balance: a.debt, rate: a.loan.rate, rateType: a.loan.rateType, months: a.loan.installmentsLeft, installment: a.loan.installment, insurance: a.loan.insurance }); }
+  fill(id: string) { const a = this.loans().find(x => x.id === id); this.payDay = a?.loan?.paymentDay ?? null; if (a?.loan) this.form().patchValue({ balance: a.debt, rate: a.loan.rate, rateType: a.loan.rateType, months: a.loan.installmentsLeft, installment: a.loan.installment, insurance: a.loan.insurance, dayCount: a.loan.dayCount }); }
   async run() {
-    const t = this.tool(), v: Values = this.form().getRawValue();
+    const t = this.tool(), v: Values = { ...this.form().getRawValue(), paymentDay: this.payDay };
     const missing = (fields: Field[], x: Values) => fields.find(f => !f.optional && (x[f.key] === null || x[f.key] === ''));
     const list = this.rows().map(g => g.getRawValue() as Values);
     const lack = missing(t.fields, v) ?? list.map(x => missing(t.repeat!.fields, x)).find(Boolean);

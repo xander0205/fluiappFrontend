@@ -100,7 +100,8 @@ test('crédito y obligación: solo el capital baja la deuda y la cuota se confir
   await user.open('Créditos');
   await page.getByRole('button', { name: 'Agregar crédito' }).click();
   const box = page.getByRole('dialog');
-  for (const [k, v] of Object.entries({ Nombre: 'Moto Demo', 'Deuda inicial': '3.000.000', 'Tasa (%)': '20', 'Cuotas que faltan': '12', 'Seguros por mes': '10.000', 'Día de pago': '10' })) await box.getByLabel(k, { exact: true }).or(box.getByLabel(new RegExp('^' + k.replace(/[()%]/g, '\\$&')))).first().fill(v);
+  await box.getByText('Más datos (opcional)').click();
+  for (const [k, v] of Object.entries({ Nombre: 'Moto Demo', 'Cuánto debes hoy': '3.000.000', 'Tasa (%)': '20', 'Cuotas que faltan': '12', 'Seguros por mes': '10.000', 'Día de pago': '10' })) await box.getByLabel(k, { exact: true }).or(box.getByLabel(new RegExp('^' + k.replace(/[()%]/g, '\\$&')))).first().fill(v);
   await box.getByRole('button', { name: 'Guardar' }).click();
   await page.getByRole('button', { name: 'Tabla de pagos' }).click();
   await expect(box.locator('tbody tr')).toHaveCount(12);
@@ -118,7 +119,8 @@ test('crédito y obligación: solo el capital baja la deuda y la cuota se confir
   await box.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText('Vencido')).toBeVisible();
   await page.getByRole('button', { name: 'Lo pagué' }).first().click();
-  await box.getByLabel('Intereses').fill('45.000');
+  await box.getByText('Desglose del extracto').click();
+  await box.getByLabel('Interés corriente').fill('45.000');
   await box.getByLabel('Seguros').fill('10.000');
   await box.getByRole('button', { name: 'Registrar' }).click();
   await expect(page.getByText('Vencido')).toHaveCount(0);

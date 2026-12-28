@@ -13,12 +13,15 @@ export function categoryOptions(all: Category[], kind: 'INCOME' | 'EXPENSE'): { 
   return list.filter(c => !c.parentId).flatMap(p => [{ id: p.id, label: p.name }, ...list.filter(c => c.parentId === p.id).map(c => ({ id: c.id, label: `${p.name} › ${c.name}` }))]);
 }
 
+/** Suma en centavos para no arrastrar decimales. */
+export const sum = (...v: (number | null)[]) => v.reduce<number>((s, x) => s + Math.round((x ?? 0) * 100), 0) / 100;
+
 @Component({
   selector: 'app-txn-form',
   imports: [ReactiveFormsModule, Modal, MoneyInput, MoneyPipe],
-  template: `<app-modal [heading]="txn() ? 'Editar movimiento' : 'Registrar movimiento'" (closed)="closed.emit()">
-    <div class="seg" role="group" aria-label="Tipo de movimiento">@for (t of types; track t.value) { <button type="button" [attr.aria-pressed]="type() === t.value" (click)="setType(t.value)">{{ t.label }}</button> }</div>
-    <p class="small muted">{{ hint() }}</p>
+  template: `<app-modal [heading]="txn() ? 'Editar movimiento' : preset()?.extraPayment ? 'Abono extra' : 'Registrar movimiento'" (closed)="closed.emit()">
+    @if (!preset()?.extraPayment) { <div class="seg" role="group" aria-label="Tipo de movimiento">@for (t of types; track t.value) { <button type="button" [attr.aria-pressed]="type() === t.value" (click)="setType(t.value)">{{ t.label }}</button> }</div> }
+    <p class="small muted">{{ form.value.extraPayment ? 'Todo el valor baja la deuda del crédito. No reemplaza la cuota del mes.' : hint() }}</p>
     <form [formGroup]="form" (ngSubmit)="save()" class="grid" novalidate>
       <label class="field">Valor<input appMoney formControlName="amount" placeholder="0"></label>
       <label class="field">Fecha<input type="date" formControlName="date" [max]="today"></label>
@@ -27,8 +30,10 @@ export function categoryOptions(all: Category[], kind: 'INCOME' | 'EXPENSE'): { 
       @if (type() !== 'EXPENSE') { <label class="field">{{ type() === 'DEBT_PAYMENT' ? 'Deuda que pagas' : 'Entra a' }}<select formControlName="toAccountId"><option [ngValue]="null">{{ type() === 'DEBT_PAYMENT' ? 'Elige tarjeta o crédito' : 'Elige una cuenta' }}</option>@for (a of targets(); track a.id) { <option [ngValue]="a.id">{{ a.name }}</option> }</select></label> }
       @if (type() === 'EXPENSE' || type() === 'INCOME') { <label class="field">Categoría<select formControlName="categoryId"><option [ngValue]="null">Elige una categoría</option>@for (c of categories(); track c.id) { <option [ngValue]="c.id">{{ c.label }}</option> }</select></label> }
       @if (type() === 'EXPENSE' && isCard(form.value.fromAccountId)) { <label class="field">Cuotas<input type="number" min="1" max="60" formControlName="installments"></label> }
-      @if (type() === 'DEBT_PAYMENT' && isLoan(form.value.toAccountId)) {
-        <label class="field">Intereses<input appMoney formControlName="interest"></label><label class="field">Seguros<input appMoney formControlName="insurance"></label><label class="field">Otros cargos<input appMoney formControlName="fees"></label>
+      @if (type() === 'DEBT_PAYMENT' && isLoan(form.value.toAccountId) && !preset()?.extraPayment) { <label class="check wide"><input type="checkbox" formControlName="extraPayment"><span>Es un abono extra: todo va a capital</span></label> }
+      @if (type() === 'DEBT_PAYMENT' && isLoan(form.value.toAccountId) && !form.value.extraPayment) {
+        @if (!txn()) { <p class="small muted wide">Para la cuota del mes usa «Pagar cuota» en Créditos: así se compara con tu presupuesto.</p> }
+        <label class="field">Interés corriente<input appMoney formControlName="interest"></label><label class="field">Interés de mora<input appMoney formControlName="lateInterest"></label><label class="field">Seguros<input appMoney formControlName="insurance"></label><label class="field">Honorarios y otros cargos<input appMoney formControlName="fees"></label>
         <p class="note wide">Abono a capital: <b class="num">{{ principal() | money }}</b>. Solo intereses, seguros y cargos cuentan como gasto. @if (suggested(); as s) { <button type="button" class="link" (click)="useSuggested()">Usar la próxima cuota calculada</button> }</p> }
       @if (type() !== 'INCOME' && source()?.gmfApplies) { <label class="field">4x1000<select formControlName="gmf"><option value="auto">Según la regla</option><option value="yes">Cobrar</option><option value="no">No cobrar</option></select></label> }
       <details class="wide"><summary>Más datos</summary><div class="grid more">
@@ -48,6 +53,8 @@ export class TxnForm {
   private readonly toasts = inject(Toasts);
   private readonly session = inject(Session);
   readonly txn = input<Txn | null>(null);
+  /** Valores con los que se abre un movimiento nuevo. */
+  readonly preset = input<{ type: TxnType; fromAccountId?: string; toAccountId?: string; amount?: number; description?: string; extraPayment?: boolean } | null>(null);
   readonly closed = output<void>();
   readonly saved = output<void>();
   readonly today = today();
@@ -70,30 +77,31 @@ export class TxnForm {
   readonly form = new FormGroup({
     amount: new FormControl<number | null>(null, [Validators.required, Validators.min(0.01)]), date: new FormControl(this.today, { nonNullable: true }), effectiveDate: new FormControl('', { nonNullable: true }),
     description: new FormControl('', { nonNullable: true }), fromAccountId: new FormControl<string | null>(null), toAccountId: new FormControl<string | null>(null), categoryId: new FormControl<string | null>(null),
-    installments: new FormControl(1, { nonNullable: true }), interest: new FormControl<number | null>(null), insurance: new FormControl<number | null>(null), fees: new FormControl<number | null>(null),
+    installments: new FormControl(1, { nonNullable: true }), interest: new FormControl<number | null>(null), lateInterest: new FormControl<number | null>(null), insurance: new FormControl<number | null>(null), fees: new FormControl<number | null>(null),
     gmf: new FormControl('auto', { nonNullable: true }), nature: new FormControl<string | null>(null), responsibleId: new FormControl<string | null>(this.session.me()?.id ?? null), split: new FormControl(false, { nonNullable: true }),
-    tags: new FormControl('', { nonNullable: true }), notes: new FormControl('', { nonNullable: true }),
+    extraPayment: new FormControl(false, { nonNullable: true }), tags: new FormControl('', { nonNullable: true }), notes: new FormControl('', { nonNullable: true }),
   });
   private readonly value = signal(this.form.getRawValue());
 
   constructor() { this.form.valueChanges.subscribe(() => this.value.set(this.form.getRawValue())); }
   ngOnInit() {
-    const t = this.txn();
+    const t = this.txn(), p = this.preset();
+    if (p) { this.type.set(p.type); this.form.patchValue(p); }
     if (!t) return;
     this.type.set(t.type);
-    this.form.patchValue({ ...t, date: t.txnDate, effectiveDate: t.effectiveDate === t.txnDate ? '' : t.effectiveDate, notes: t.notes ?? '', split: t.shared });
+    this.form.patchValue({ ...t, date: t.txnDate, effectiveDate: t.effectiveDate === t.txnDate ? '' : t.effectiveDate, notes: t.notes ?? '', split: t.shared, interest: t.interest - t.lateInterest });
   }
 
   private find(id: string | null | undefined) { return this.usable().find(a => a.id === id); }
   isCard(id: string | null | undefined) { return this.find(id)?.type === 'CREDIT_CARD'; }
   isLoan(id: string | null | undefined) { return this.find(id)?.type === 'LOAN'; }
   readonly source = computed(() => this.find(this.value().fromAccountId));
-  readonly principal = computed(() => { const v = this.value(); return (v.amount ?? 0) - (v.interest ?? 0) - (v.insurance ?? 0) - (v.fees ?? 0); });
+  readonly principal = computed(() => { const v = this.value(); return (v.amount ?? 0) - (v.interest ?? 0) - (v.lateInterest ?? 0) - (v.insurance ?? 0) - (v.fees ?? 0); });
   readonly suggested = computed(() => this.find(this.value().toAccountId)?.loan?.installment ?? null);
   async useSuggested() {
     await this.toasts.run(async () => {
       const row = (await this.api.get<{ rows: { totalPaid: number; interest: number; insurance: number }[] }>(`/accounts/${this.value().toAccountId}/schedule`)).rows[0];
-      this.form.patchValue({ amount: row.totalPaid, interest: row.interest, insurance: row.insurance, fees: 0 });
+      this.form.patchValue({ amount: row.totalPaid, interest: row.interest, lateInterest: 0, insurance: row.insurance, fees: 0 });
     });
   }
   setType(t: TxnType) { this.type.set(t); this.form.patchValue({ categoryId: null, fromAccountId: t === 'INCOME' ? null : this.value().fromAccountId, toAccountId: null }); }
@@ -110,11 +118,11 @@ export class TxnForm {
       : t !== 'INCOME' && !v.fromAccountId ? 'Elige de dónde sale el dinero' : t !== 'EXPENSE' && !v.toAccountId ? 'Elige a dónde llega' : (t === 'EXPENSE' || t === 'INCOME') && !v.categoryId ? 'Elige una categoría' : null;
     this.error.set(problem);
     if (problem || this.busy()) return;
-    const loan = t === 'DEBT_PAYMENT' && this.isLoan(v.toAccountId);
+    const debt = t === 'DEBT_PAYMENT' && this.isLoan(v.toAccountId), loan = debt && !v.extraPayment;
     const body = {
       type: t, amount: v.amount, date: v.date, effectiveDate: v.effectiveDate || null, description: v.description, notes: v.notes || null, tags: v.tags.split(',').map(s => s.trim()).filter(Boolean),
       fromAccountId: t === 'INCOME' ? null : v.fromAccountId, toAccountId: t === 'EXPENSE' ? null : v.toAccountId, categoryId: t === 'EXPENSE' || t === 'INCOME' ? v.categoryId : null,
-      interest: loan ? v.interest : null, insurance: loan ? v.insurance : null, fees: loan ? v.fees : null, nature: t === 'EXPENSE' ? v.nature : null, installments: v.installments || 1, responsibleId: v.responsibleId,
+      extraPayment: debt && v.extraPayment, interest: loan ? sum(v.interest, v.lateInterest) : null, lateInterest: loan ? v.lateInterest : null, insurance: loan ? v.insurance : null, fees: loan ? v.fees : null, nature: t === 'EXPENSE' ? v.nature : null, installments: v.installments || 1, responsibleId: v.responsibleId,
       applyGmf: v.gmf === 'auto' ? null : v.gmf === 'yes', shares: this.shares(v.amount!),
     };
     this.busy.set(true);

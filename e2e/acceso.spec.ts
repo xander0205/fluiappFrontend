@@ -85,3 +85,9 @@ test('hogar compartido: invitación, rol de consulta, cuenta privada y aislamien
   await expect(guest.page.getByRole('button', { name: 'Agregar cuenta' })).toHaveCount(0);
   await other.close();
 });
+
+test('un envío rechazado conserva la sesión', async ({ user, page }) => {
+  const status = await page.evaluate(async hid => (await fetch(`/api/households/${hid}/accounts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, user.hid);
+  expect(status, 'sin el token de seguridad es 403, no una sesión vencida').toBe(403);
+  await user.open('Cuentas');
+});

@@ -3,8 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { Confirm, MoneyInput } from './ui';
 
-@Component({ imports: [ReactiveFormsModule, MoneyInput], template: `<input appMoney [formControl]="c">` })
-class Host { c = new FormControl<number | null>(null); }
+@Component({ imports: [ReactiveFormsModule, MoneyInput], template: `<form (submit)="sent = sent + 1; $event.preventDefault()"><input appMoney [formControl]="c"></form>` })
+class Host { sent = 0; c = new FormControl<number | null>(null); }
 
 describe('campo de dinero', () => {
   const setup = async () => { const f = TestBed.createComponent(Host); await f.whenStable(); return { host: f.componentInstance, el: f.nativeElement.querySelector('input') as HTMLInputElement }; };
@@ -22,6 +22,19 @@ describe('campo de dinero', () => {
     expect(el.value).toBe('1.234');
   });
   it('un texto inválido queda como vacío', async () => { const { host, el } = await setup(); type(el, 'mil'); expect(host.c.value).toBeNull(); });
+  it('un valor ilegible detiene el envío; uno vacío o válido, no', async () => {
+    const { host, el } = await setup();
+    document.body.append(el.form!);
+    const send = () => el.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    send();
+    type(el, '45.927,8445.000');
+    send();
+    expect(host.sent).toBe(1);
+    type(el, '45.000');
+    send();
+    expect(host.sent).toBe(2);
+    el.form!.remove();
+  });
   it('muestra el valor del formulario', async () => { const { host, el } = await setup(); host.c.setValue(98765.4); expect(el.value).toBe('98.765,4'); });
 });
 

@@ -40,7 +40,7 @@ export class User {
   async category(name: string): Promise<string> { return (await this.api('GET', '/categories')).find((c: any) => c.name === name)?.id ?? expect(null, `categoría ${name}`).not.toBeNull(); }
   async firstCategory(kind: string): Promise<string> { return (await this.api('GET', '/categories')).find((c: any) => c.kind === kind).id; }
   /** Navega sin recargar, como lo haría una persona. */
-  async open(link: string) { await this.page.getByRole('navigation').getByRole('link', { name: link, exact: true }).click(); await expect(this.page.locator('main h1')).toBeVisible(); }
+  async open(link: string) { const a = this.page.getByRole('navigation').getByRole('link', { name: link, exact: true }); await a.click(); await expect(a).toHaveAttribute('aria-current', 'page'); await expect(this.page.locator('main h1')).toBeVisible(); }
   figure(label: string) { return this.page.locator('.figure').filter({ has: this.page.getByText(label, { exact: true }) }).locator('strong').first(); }
 }
 

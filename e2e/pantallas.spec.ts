@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { User, day, expect, test } from './base';
 
-const PATHS = ['/', '/movimientos', '/recurrentes', '/cuentas', '/tarjetas', '/creditos', '/patrimonio', '/presupuesto', '/metas', '/flujo', '/simuladores', '/reportes', '/importar', '/hogar', '/ajustes'];
+const PATHS = ['/', '/movimientos', '/recurrentes', '/cuentas', '/tarjetas', '/creditos', '/patrimonio', '/presupuesto', '/presupuesto#anual', '/metas', '/flujo', '/simuladores', '/reportes', '/importar', '/entidades', '/hogar', '/ajustes/categorias', '/ajustes/tipos-de-credito', '/ajustes/reglas-tributarias', '/ajustes/perfil', '/ajustes/planes'];
 
 async function seed(u: User) {
   const bank = await u.account('Banco Demo', 'BANK', 2_400_000, { gmfApplies: true }), cash = await u.account('Efectivo Demo', 'CASH', 180_000), card = await u.card('Visa Demo', 850_000);
@@ -28,6 +28,7 @@ for (const [name, viewport, scheme] of [['escritorio', { width: 1280, height: 90
     const found: string[] = [];
     for (const path of PATHS) {
       await page.goto(path);
+      if (path.endsWith('#anual')) { await page.getByRole('button', { name: 'Año', exact: true }).click(); await page.getByRole('button', { name: 'Presupuestar mis recurrentes' }).click(); await expect(page.getByRole('heading', { name: 'Cada compromiso' })).toBeVisible(); }
       await expect(page.locator('main h1')).toBeVisible();
       await page.waitForLoadState('networkidle');
       await expect(page.locator('main [role=alert]')).toHaveCount(0);
@@ -35,7 +36,7 @@ for (const [name, viewport, scheme] of [['escritorio', { width: 1280, height: 90
       if (extra > 0) found.push(`${path}: se desborda ${extra}px`);
       const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
       found.push(...axe.violations.map(v => `${path}: ${v.id} en ${v.nodes.slice(0, 3).map(x => x.target + ' ' + (x.any[0]?.message ?? '')).join(' | ')}`));
-      await page.screenshot({ path: info.outputPath(`${name}${path.replace('/', '-')}.png`), fullPage: true });
+      await page.screenshot({ path: info.outputPath(`${name}${path.replaceAll('/', '-')}.png`), fullPage: true });
     }
     expect(found).toEqual([]);
   });
