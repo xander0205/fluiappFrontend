@@ -8,6 +8,7 @@ import { Account, AccountType, AmortPlan, DayCount, Institution, LoanType, RateT
 import { Session } from '../core/session';
 import { LoadState, Modal, MoneyInput, Toasts } from '../ui/ui';
 import { CardPeriod } from './card-period';
+import { FieldError, dueAfter, focusField, statementError } from './statement';
 import { TxnForm, sum } from './txn-form';
 
 type Kind = 'money' | 'card' | 'loan';
@@ -53,8 +54,8 @@ const TEXT = {
         @if (kind() !== 'loan') { <label class="field">{{ kind() === 'money' ? 'Saldo inicial' : 'Deuda inicial' }}<input appMoney formControlName="openingAmount"></label><label class="field">Fecha de ese saldo<input type="date" formControlName="openingDate" [max]="today"><em>Los movimientos anteriores ya están incluidos</em></label> }
         @if (kind() === 'card') { <label class="field">Cupo total<input appMoney formControlName="creditLimit"></label><label class="field">Día de corte<input type="number" min="1" max="31" formControlName="cutDay"></label><label class="field">Día límite de pago<input type="number" min="1" max="31" formControlName="dueDay"></label>
           <label class="field">Tasa efectiva anual (%)<input type="number" step="0.01" min="0" formControlName="annualRate"></label><label class="field">Cuota de manejo mensual<input appMoney formControlName="monthlyFee"></label><label class="field">Pago mensual previsto<input appMoney formControlName="plannedPayment"><em>Vacío: se proyecta según las cuotas</em></label>
-          @if (!editing()) { <fieldset class="wide"><legend>Último extracto (opcional)</legend><div class="grid"><label class="field">Fecha de corte del extracto<input type="date" formControlName="stCut" [max]="today"></label><label class="field">El período empezó<input type="date" formControlName="stStart"><em>Vacío: el día siguiente al corte anterior</em></label><label class="field">Pagar hasta<input type="date" formControlName="stDue"></label>
-            <label class="field">Pago total<input appMoney formControlName="stTotal"><em>Si ya abonaste, escribe lo que falta</em></label><label class="field">Pago mínimo<input appMoney formControlName="stMinimum"></label></div></fieldset> } }
+          @if (!editing()) { <fieldset class="wide" (input)="stError.set(null)"><legend>Último extracto (opcional)</legend><div class="grid"><label class="field">Fecha de corte del extracto<input type="date" formControlName="stCut" [max]="today" [attr.aria-invalid]="stError()?.field === 'cutDate' || null">@if (stError()?.field === 'cutDate') { <em class="bad" role="alert">{{ stError()!.message }}</em> }</label><label class="field">El período empezó<input type="date" formControlName="stStart" [attr.aria-invalid]="stError()?.field === 'periodStart' || null"><em>Vacío: el día siguiente al corte anterior</em>@if (stError()?.field === 'periodStart') { <em class="bad" role="alert">{{ stError()!.message }}</em> }</label><label class="field">Pagar hasta<input type="date" formControlName="stDue" [attr.aria-invalid]="stError()?.field === 'dueDate' || null">@if (stError()?.field === 'dueDate') { <em class="bad" role="alert">{{ stError()!.message }}</em> }</label>
+            <label class="field">Pago total<input appMoney formControlName="stTotal"><em>Si ya abonaste, escribe lo que falta</em></label><label class="field">Pago mínimo<input appMoney formControlName="stMinimum" [attr.aria-invalid]="stError()?.field === 'minimum' || null">@if (stError()?.field === 'minimum') { <em class="bad" role="alert">{{ stError()!.message }}</em> }</label></div></fieldset> } }
         @if (kind() === 'loan') { <label class="field">Tipo de crédito<select formControlName="loanType">@for (t of loanTypes(); track t.key) { <option [value]="t.key">{{ t.name }}</option> }</select></label>
           <label class="field">{{ editing() ? 'Deuda al registrarlo' : 'Cuánto debes hoy' }}<input appMoney formControlName="openingAmount"><em>En el extracto: «saldo capital»</em></label><label class="field">Cuota mensual<input appMoney formControlName="quota"><em>Lo que pagas cada mes, con seguros</em></label><label class="field">Día de pago<input type="number" min="1" max="31" formControlName="paymentDay"></label>
           <label class="field">Tasa (%)<input type="number" step="0.0001" min="0" formControlName="rate"><em>Si no te cobran intereses, 0</em></label><label class="field">Modalidad de la tasa<select formControlName="rateType">@for (t of rateTypes; track t.value) { <option [value]="t.value">{{ t.label }}</option> }</select></label>
@@ -115,12 +116,20 @@ export class AccountsPage {
   readonly moving = signal<{ type: TxnType; fromAccountId?: string; toAccountId?: string; amount?: number; description?: string; extraPayment?: boolean } | null>(null);
   readonly difference = signal<number | null>(null);
   readonly error = signal<string | null>(null);
+  readonly stError = signal<FieldError | null>(null);
   readonly busy = signal(false);
   readonly rec = new FormGroup({ date: new FormControl(this.today, { nonNullable: true }), statementBalance: new FormControl<number | null>(null) });
   private readonly blank = { name: '', institution: '', type: 'BANK' as AccountType, openingAmount: null as number | null, openingDate: this.today, isPrivate: false, gmfApplies: false, creditLimit: null as number | null, cutDay: null as number | null, dueDay: null as number | null, annualRate: null as number | null, monthlyFee: null as number | null, plannedPayment: null as number | null, loanType: 'PERSONAL', rate: null as number | null, rateType: 'EA' as RateType, remainingInstallments: null as number | null, quota: null as number | null, payFrom: '', insurance: null as number | null, paymentDay: null as number | null, originalAmount: null as number | null, startDate: '', agreedInstallments: null as number | null, lastDigits: '', rateBehavior: '', dayCount: 'MONTH' as DayCount, payPrincipal: null as number | null, payInterest: null as number | null, payInsurance: null as number | null, stCut: '', stStart: '', stDue: '', stTotal: null as number | null, stMinimum: null as number | null };
   readonly form = new FormGroup(Object.fromEntries(Object.entries(this.blank).map(([k, v]) => [k, new FormControl(v)])) as { [K in keyof AccountsPage['blank']]: FormControl<AccountsPage['blank'][K]> });
 
-  constructor() { effect(() => { this.kind(); untracked(() => { void this.types$.reload(); void this.recurring.reload(); this.editing.set(undefined); this.plan.set(null); this.reconciling.set(null); this.period.set(null); this.moving.set(null); }); }); }
+  constructor() {
+    effect(() => { this.kind(); untracked(() => { void this.types$.reload(); void this.recurring.reload(); this.editing.set(undefined); this.plan.set(null); this.reconciling.set(null); this.period.set(null); this.moving.set(null); }); });
+    // Propone la fecha límite del extracto mientras la persona no la escriba.
+    const { stCut, dueDay, stDue } = this.form.controls;
+    const suggest = () => { if (stDue.pristine) stDue.setValue(dueAfter(stCut.value, dueDay.value)); };
+    stCut.valueChanges.subscribe(suggest);
+    dueDay.valueChanges.subscribe(suggest);
+  }
   /** Sin valor es una compra con la tarjeta; con valor, el pago de su extracto. */
   move(a: Account, amount?: number) {
     this.period.set(null);
@@ -140,7 +149,7 @@ export class AccountsPage {
     });
   }
   prepay(a: Account) { this.moving.set({ type: 'DEBT_PAYMENT', toAccountId: a.id, description: `Abono extra ${a.name}`, extraPayment: true }); }
-  create() { this.checked.set(null); this.error.set(null); this.form.reset(this.blank); this.editing.set(null); }
+  create() { this.checked.set(null); this.error.set(null); this.stError.set(null); this.form.reset(this.blank); this.editing.set(null); }
   edit(a: Account) {
     this.checked.set(null);
     this.error.set(null);
@@ -155,7 +164,10 @@ export class AccountsPage {
       : k === 'loan' && v.quota && v.quota <= (v.insurance ?? 0) ? 'La cuota debe ser mayor que los seguros'
       : k === 'card' && (v.stCut || v.stStart || v.stDue || v.stTotal !== null || v.stMinimum !== null) && (!v.stCut || !v.stDue || v.stTotal === null) ? 'Completa el corte, la fecha límite y el pago total del extracto, o deja vacío ese bloque' : null;
     this.error.set(problem);
-    if (problem || this.busy()) return;
+    this.stError.set(!problem && k === 'card' && v.stCut ? statementError({ cutDate: v.stCut, periodStart: v.stStart, dueDate: v.stDue, total: v.stTotal, minimum: v.stMinimum }, v.dueDay) : null);
+    const wrong = this.stError();
+    if (wrong) focusField(({ cutDate: 'stCut', periodStart: 'stStart', dueDate: 'stDue', total: 'stTotal', minimum: 'stMinimum' })[wrong.field]);
+    if (problem || wrong || this.busy()) return;
     const body = {
       name: v.name, institution: v.institution, type: k === 'card' ? 'CREDIT_CARD' : k === 'loan' ? 'LOAN' : v.type, openingAmount: v.openingAmount, openingDate: v.openingDate, isPrivate: v.isPrivate, gmfApplies: k === 'money' && v.gmfApplies,
       card: k === 'card' ? { creditLimit: v.creditLimit, cutDay: v.cutDay, dueDay: v.dueDay, annualRate: v.annualRate, monthlyFee: v.monthlyFee, plannedPayment: v.plannedPayment, statement: v.stCut ? { cutDate: v.stCut, periodStart: v.stStart || null, dueDate: v.stDue, total: v.stTotal, minimum: v.stMinimum } : null } : null,

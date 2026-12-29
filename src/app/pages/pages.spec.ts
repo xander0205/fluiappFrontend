@@ -11,6 +11,7 @@ import { CardPeriod } from './card-period';
 import { InstitutionsPage } from './institutions';
 import { RecurringPage } from './recurring';
 import { SimulatorsPage, TOOLS } from './simulators';
+import { dueAfter, statementError } from './statement';
 import { TxnForm, categoryOptions } from './txn-form';
 
 const account = (id: string, type: string, more = {}) => ({ id, name: id, type, balance: 100, available: 100, reserved: 0, debt: 0, archived: false, card: null, loan: null, ...more });
@@ -74,6 +75,24 @@ describe('pantallas', () => {
     await period.save();
     expect(period.error()).toContain('fecha de corte');
     expect(post).not.toHaveBeenCalled();
+  });
+  it.each([['2026-12-24', 10, '2027-01-10'], ['2026-12-10', 28, '2026-12-28'], ['2026-12-24', 24, '2027-01-24'], ['2027-01-31', 31, '2027-02-28'], ['2026-12-24', null, ''], ['', 10, ''], ['0002-12-24', 10, '']])('con corte %s y día límite %s se paga hasta %s', (cut, day, due) => expect(dueAfter(cut as string, day as number | null)).toBe(due));
+  it('señala el campo del extracto por corregir y propone la fecha', () => {
+    const v = { cutDate: '2026-11-24', periodStart: '', dueDate: '2026-11-24', total: 100, minimum: 10 };
+    expect(statementError(v, 10)).toEqual({ field: 'dueDate', message: 'Debe ser después del corte, hasta 60 días. Con tu día límite de pago sería el 10 dic 2026.' });
+    expect(statementError({ ...v, dueDate: '2026-12-10' }, 10)).toBeNull();
+    expect(statementError({ ...v, dueDate: '2027-01-24' }, 10)?.field).toBe('dueDate');
+    expect(statementError({ ...v, dueDate: '2026-12-10', periodStart: '2026-11-25' }, 10)?.field).toBe('periodStart');
+    expect(statementError({ ...v, dueDate: '2026-12-10', minimum: 101 }, 10)?.field).toBe('minimum');
+    expect(statementError({ ...v, cutDate: '2999-01-01', dueDate: '2999-01-10' }, 10)?.field).toBe('cutDate');
+  });
+  it('la fecha límite propuesta no reemplaza la que escribió la persona', async () => {
+    const { controls: c } = (await render(AccountsPage, { kind: 'card' })).componentInstance.form;
+    c.stCut.setValue('2026-11-24'); c.dueDay.setValue(10);
+    expect(c.stDue.value).toBe('2026-12-10');
+    c.stDue.setValue('2026-12-12'); c.stDue.markAsDirty();
+    c.dueDay.setValue(15);
+    expect(c.stDue.value).toBe('2026-12-12');
   });
   it('solo un gasto con tarjeta se registra solo', async () => {
     const page = (await render(RecurringPage)).componentInstance;

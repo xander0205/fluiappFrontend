@@ -46,3 +46,30 @@ test('tarjeta: extracto al registrarla, gimnasio automático, uso manual y pago 
   await page.setViewportSize({ width: 1280, height: 900 });
   await box.screenshot({ path: 'test-results/tarjeta-periodo-ancho.png' });
 });
+
+test('tarjeta: propone la fecha límite y señala la que no cuadra', async ({ user, page }) => {
+  const box = page.getByRole('dialog'), due = box.getByLabel('Pagar hasta');
+  await user.open('Tarjetas');
+  await page.getByRole('button', { name: 'Agregar tarjeta' }).click();
+  const cut = day(-4), pay = day(12);
+  for (const [k, v] of Object.entries({ Nombre: 'Tienda Demo', 'Deuda inicial': '400.000', 'Cupo total': '2.000.000', 'Día de corte': String(+cut.slice(8)), 'Día límite de pago': String(+pay.slice(8)), 'Fecha de corte del extracto': cut, 'Pago total': '300.000' })) await box.getByLabel(k).fill(v);
+  await expect(due).toHaveValue(pay);
+  await due.fill(cut);
+  await box.getByRole('button', { name: 'Guardar' }).click();
+  await expect(box.getByRole('alert')).toContainText('Debe ser después del corte');
+  await expect(due).toBeFocused();
+  await box.screenshot({ path: 'test-results/tarjeta-fecha.png' });
+  await due.fill(pay);
+  await expect(box.getByRole('alert')).toHaveCount(0);
+  await box.getByRole('button', { name: 'Guardar' }).click();
+  await expect(box).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Período y cobros' }).click();
+  await box.getByRole('button', { name: 'Registrar extracto' }).click();
+  await box.getByLabel('Fecha de corte').fill(day(-34));
+  await expect(due).not.toHaveValue('');
+  await box.getByLabel('Pago total').fill('100.000');
+  await due.fill(day(-34));
+  await box.getByRole('button', { name: 'Guardar extracto' }).click();
+  await expect(box.getByRole('alert')).toContainText('Debe ser después del corte');
+});

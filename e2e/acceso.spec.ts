@@ -91,3 +91,20 @@ test('un envío rechazado conserva la sesión', async ({ user, page }) => {
   expect(status, 'sin el token de seguridad es 403, no una sesión vencida').toBe(403);
   await user.open('Cuentas');
 });
+
+test('el token de seguridad es estable durante la sesión y se renueva al salir', async ({ user, page }) => {
+  const token = async () => (await page.context().cookies()).find(c => c.name === 'XSRF-TOKEN')?.value ?? '';
+  const first = await token();
+  expect(first).not.toBe('');
+  // Consultas y envíos a la vez: antes algunos envíos salían con un token vencido.
+  const statuses = await page.evaluate(async hid => {
+    const send = (i: number) => fetch(`/api/households/${hid}/accounts`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': /XSRF-TOKEN=([^;]+)/.exec(document.cookie)?.[1] ?? '' }, body: JSON.stringify({ name: `Demo ${i}`, type: 'CASH', openingAmount: 1, openingDate: '2026-01-01' }) });
+    const all = await Promise.all(Array.from({ length: 20 }, (_, i) => i % 2 ? send(i) : fetch('/api/households')));
+    return all.map(r => r.status);
+  }, user.hid);
+  expect(statuses.filter(s => s >= 400)).toEqual([]);
+  expect(await token()).toBe(first);
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await expect(page).toHaveURL(/entrar/);
+  expect(await token()).not.toBe(first);
+});

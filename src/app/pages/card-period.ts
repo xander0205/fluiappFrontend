@@ -6,6 +6,7 @@ import { DayPipe, LabelPipe, MoneyPipe, isoDay, parseDay, today } from '../core/
 import { STATEMENT_STATUS } from '../core/labels';
 import { Account, CardStatement, CardStatements } from '../core/models';
 import { Session } from '../core/session';
+import { FieldError, dueAfter, focusField, statementError } from './statement';
 import { Confirm, LoadState, Modal, MoneyInput, Toasts } from '../ui/ui';
 
 /** Período abierto de una tarjeta, lo que se ha cobrado en él y los extractos ya facturados. */
@@ -33,9 +34,9 @@ import { Confirm, LoadState, Modal, MoneyInput, Toasts } from '../ui/ui';
         @if (session.canEdit()) { <div class="actions">@if ($first && s.pending > 0) { <button type="button" class="btn small" (click)="pay.emit(s.pending)">Registrar pago</button> }<button type="button" class="link small" (click)="edit(s)" [attr.aria-label]="'Editar el extracto del ' + (s.cutDate | day)">Editar</button></div> }</li> }</ul> }
       @else if (!d.missing) { <p class="muted">No hay extractos registrados.</p> }
       @if (session.canEdit()) {
-        @if (editing()) { <form [formGroup]="form" (ngSubmit)="save()" class="grid" novalidate>
-          <label class="field">Fecha de corte<input type="date" formControlName="cutDate" [max]="today" [readonly]="!!current()"></label><label class="field">El período empezó<input type="date" formControlName="periodStart"><em>Vacío: el día siguiente al corte anterior</em></label><label class="field">Pagar hasta<input type="date" formControlName="dueDate"></label>
-          <label class="field">Pago total<input appMoney formControlName="total"><em>Si abonaste antes de registrar la tarjeta, escribe lo que falta</em></label><label class="field">Pago mínimo<input appMoney formControlName="minimum"></label>
+        @if (editing()) { <form [formGroup]="form" (ngSubmit)="save()" (input)="wrong.set(null)" class="grid" novalidate>
+          <label class="field">Fecha de corte<input type="date" formControlName="cutDate" [max]="today" [readonly]="!!current()" [attr.aria-invalid]="wrong()?.field === 'cutDate' || null">@if (wrong()?.field === 'cutDate') { <em class="bad" role="alert">{{ wrong()!.message }}</em> }</label><label class="field">El período empezó<input type="date" formControlName="periodStart" [attr.aria-invalid]="wrong()?.field === 'periodStart' || null"><em>Vacío: el día siguiente al corte anterior</em>@if (wrong()?.field === 'periodStart') { <em class="bad" role="alert">{{ wrong()!.message }}</em> }</label><label class="field">Pagar hasta<input type="date" formControlName="dueDate" [attr.aria-invalid]="wrong()?.field === 'dueDate' || null">@if (wrong()?.field === 'dueDate') { <em class="bad" role="alert">{{ wrong()!.message }}</em> }</label>
+          <label class="field">Pago total<input appMoney formControlName="total"><em>Si abonaste antes de registrar la tarjeta, escribe lo que falta</em></label><label class="field">Pago mínimo<input appMoney formControlName="minimum" [attr.aria-invalid]="wrong()?.field === 'minimum' || null">@if (wrong()?.field === 'minimum') { <em class="bad" role="alert">{{ wrong()!.message }}</em> }</label>
           @if (error(); as e) { <p class="note bad wide" role="alert">{{ e }}</p> }
           <div class="actions wide"><button class="btn primary">Guardar extracto</button><button type="button" class="btn" (click)="editing.set(false)">Cancelar</button>@if (current(); as s) { <app-confirm (confirmed)="remove(s)" /> }</div></form> }
         @else { <div class="actions"><button type="button" class="btn small" (click)="edit(null)">Registrar extracto</button></div> } }
@@ -58,13 +59,19 @@ export class CardPeriod {
   readonly editing = signal(false);
   readonly current = signal<CardStatement | null>(null);
   readonly error = signal<string | null>(null);
+  readonly wrong = signal<FieldError | null>(null);
   readonly form = new FormGroup({ cutDate: new FormControl('', { nonNullable: true }), periodStart: new FormControl('', { nonNullable: true }), dueDate: new FormControl('', { nonNullable: true }), total: new FormControl<number | null>(null), minimum: new FormControl<number | null>(null) });
 
-  ngOnInit() { void this.data.reload(); }
+  ngOnInit() {
+    void this.data.reload();
+    // Propone la fecha límite mientras la persona no la escriba.
+    const { cutDate, dueDate } = this.form.controls;
+    cutDate.valueChanges.subscribe(cut => { if (dueDate.pristine) dueDate.setValue(dueAfter(cut, this.card().card?.dueDay ?? null)); });
+  }
   private path() { return `/accounts/${this.card().id}/statements`; }
   edit(s: CardStatement | null) {
     const d = this.data.data();
-    this.error.set(null);
+    this.error.set(null); this.wrong.set(null);
     this.current.set(s);
     this.form.reset();
     if (s) this.form.patchValue(s);
@@ -76,6 +83,9 @@ export class CardPeriod {
     const v = this.form.getRawValue();
     this.error.set(!v.cutDate || !v.dueDate || v.total === null ? 'Completa la fecha de corte, la fecha límite y el pago total' : null);
     if (this.error()) return;
+    const wrong = statementError(v, this.card().card?.dueDay ?? null);
+    this.wrong.set(wrong);
+    if (wrong) { focusField(wrong.field); return; }
     if (await this.toasts.run(() => this.api.post(this.path(), { ...v, periodStart: v.periodStart || null }), 'Extracto guardado')) this.refresh();
   }
   async remove(s: CardStatement) { if (await this.toasts.run(() => this.api.delete(`${this.path()}/${s.cutDate}`), 'Extracto eliminado')) this.refresh(); }
