@@ -21,7 +21,7 @@ test('desde cero: cuenta, tarjeta, recurrentes, presupuesto y gasto llegan al fl
     await box.getByLabel('Tipo').selectOption({ label: kind });
     await box.getByLabel('Nombre').fill(name);
     await box.getByLabel('Valor', { exact: true }).fill(value);
-    await box.getByLabel('Primera fecha').fill(day(5));
+    await box.getByLabel(/Primera fecha|Fecha límite de pago/).fill(day(5));
     await box.getByLabel('Categoría').selectOption({ label: kind === 'Gasto' ? 'Vivienda' : 'Salario' });
     await box.getByLabel(/^Cuenta/).selectOption({ label: 'Nómina Demo' });
     await save();
@@ -42,7 +42,7 @@ test('desde cero: cuenta, tarjeta, recurrentes, presupuesto y gasto llegan al fl
   await user.open('Flujo de caja');
   await expect(user.figure('Disponible hoy')).toHaveText(money(2_900_000));
   await expect(user.figure('Gastos registrados')).toHaveText(money(100_000));
-  await expect(user.figure('Te queda del presupuesto')).toHaveText(money(400_000));
+  await expect(user.figure('Te queda del presupuesto')).toHaveText(money(day(5).slice(0, 7) === day(0).slice(0, 7) ? 1_300_000 : 400_000));
   for (const n of [/Salario Demo/, /Arriendo Demo/, /Pago Visa Demo/, /Gastos del presupuesto/]) await expect(page.getByRole('row', { name: n }).first()).toBeVisible();
   await expect(user.figure('Sale')).toHaveText(money(1_700_000));
   await page.screenshot({ path: 'test-results/desde-cero.png', fullPage: true });

@@ -28,7 +28,7 @@ for (const [name, viewport, scheme] of [['escritorio', { width: 1280, height: 90
     const found: string[] = [];
     for (const path of PATHS) {
       await page.goto(path);
-      if (path.endsWith('#anual')) { await page.getByRole('button', { name: 'Año', exact: true }).click(); await page.getByRole('button', { name: 'Presupuestar mis recurrentes' }).click(); await expect(page.getByRole('heading', { name: 'Cada compromiso' })).toBeVisible(); }
+      if (path.endsWith('#anual')) { await page.getByRole('button', { name: 'Año', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Cada compromiso' })).toBeVisible(); }
       await expect(page.locator('main h1')).toBeVisible();
       await page.waitForLoadState('networkidle');
       await expect(page.locator('main [role=alert]')).toHaveCount(0);

@@ -58,7 +58,7 @@ test('crédito: tipo propio, extracto con intereses por días, pago programado y
   await user.open('Créditos');
   await expect(user.figure('Debes')).toHaveText(money(49_480_000));
 
-  // Abono extra: baja la deuda completo y cambia la estimación del año siguiente cuando la persona lo pide.
+  // Abono extra: baja la deuda completo y el presupuesto del año siguiente la sigue solo.
   await page.getByRole('button', { name: 'Abono extra' }).click();
   await box.getByLabel('Valor').fill('46.480.000');
   await box.getByLabel('Sale de').selectOption({ label: 'Banco Demo' });
@@ -69,9 +69,7 @@ test('crédito: tipo propio, extracto con intereses por días, pago programado y
   await user.open('Movimientos');
   await expect(page.getByText('Abono extra', { exact: true }).first()).toBeVisible();
   await nextYear();
-  await expect(page.getByText('Tus créditos cambiaron')).toBeVisible();
   await page.screenshot({ path: 'test-results/credito-anual.png', fullPage: true });
-  await page.getByRole('button', { name: 'Actualizar mis créditos' }).click();
   await expect(page.getByText('Tus créditos cambiaron')).toHaveCount(0);
   await expect(page.getByRole('row', { name: /Cuota Casa Demo/ })).not.toContainText(money(12_000_000));
   expect(bank).toBeTruthy();

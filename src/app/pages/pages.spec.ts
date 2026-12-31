@@ -25,7 +25,7 @@ describe('pantallas', () => {
   const post = vi.fn();
   beforeEach(() => {
     post.mockReset().mockResolvedValue({ id: 't1', gmf: 0, warnings: [] });
-    const get = async (path: string) => path === '/accounts' ? ACCOUNTS : path === '/categories' ? CATEGORIES : path === '/members' ? PEOPLE : path === '/institutions' ? INSTITUTIONS : path.startsWith('/budgets/years') ? { year: 2027, currentMonth: 0, missing: 0, expenseDifference: 0, expenseEstimated: 0, months: [], commitments: [], categories: [] } : path.endsWith('/statements') ? { current: null, charged: 0, charges: [], upcoming: [], missing: null, statements: [] } : [];
+    const get = async (path: string) => path === '/accounts' ? ACCOUNTS : path === '/categories' ? CATEGORIES : path === '/members' ? PEOPLE : path === '/institutions' ? INSTITUTIONS : path.startsWith('/budgets/years') ? { year: 2027, currentMonth: 0, expenseDifference: 0, expenseEstimated: 0, months: [], commitments: [], categories: [] } : path.endsWith('/statements') ? { current: null, charged: 0, charges: [], upcoming: [], missing: null, statements: [] } : [];
     TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: Api, useValue: { get, post, url: (p: string) => p } }] });
     TestBed.inject(Session).households.set([{ id: 'h', name: 'Casa', role: 'OWNER' } as Household]);
   });

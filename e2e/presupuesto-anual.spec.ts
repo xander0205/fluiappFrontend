@@ -1,7 +1,7 @@
 import { day, expect, money, test } from './base';
 
 test('presupuesto del año: se crea con los recurrentes, avisa cuando un pago sube y compara mes a mes', async ({ user, page }) => {
-  const year = new Date().getFullYear(), box = page.getByRole('dialog');
+  const box = page.getByRole('dialog');
   const bank = await user.account('Banco Demo', 'BANK', 90_000_000);
   const loan = await user.account('Casa Demo', 'LOAN', 50_000_000, { loan: { loanType: 'MORTGAGE', rate: 1, rateType: 'MV', remainingInstallments: 120, paymentDay: 5 } });
   const id = await user.api('POST', '/recurring', { kind: 'OBLIGATION', name: 'Hipoteca Demo', amount: 1_000_000, debtAccountId: loan, accountId: bank, frequency: 'MONTHLY', startDate: day(0), active: true });
@@ -9,9 +9,14 @@ test('presupuesto del año: se crea con los recurrentes, avisa cuando un pago su
   await user.open('Presupuesto');
   await page.getByRole('button', { name: 'Año', exact: true }).click();
   if (new Date().getMonth() === 11) await page.getByRole('button', { name: 'Año anterior' }).click();
-  await expect(page.getByText(`2 recurrentes tienen meses de ${year} sin presupuesto`)).toBeVisible();
-  await page.getByRole('button', { name: 'Presupuestar mis recurrentes' }).click();
-  await expect(page.getByText('sin presupuesto.')).toHaveCount(0);
+  // Nadie pulsa nada: los recurrentes ya están en el mes.
+  const month = page.getByRole('group', { name: 'Meses del año' }).getByRole('row').nth(new Date().getMonth() + 1);
+  await expect(month).toContainText(money(1_200_000));
+  await month.getByRole('button').click();
+  for (const n of [/Energía Demo/, /Hipoteca Demo/]) await expect(box.getByRole('row', { name: n })).toBeVisible();
+  await expect(box.getByText(/Total previsto/)).toContainText(money(1_200_000));
+  await page.screenshot({ path: 'test-results/mes-detalle.png' });
+  await box.getByRole('button', { name: 'Cerrar' }).click();
 
   await user.open('Recurrentes');
   await page.getByRole('row', { name: /Hipoteca Demo/ }).getByRole('button', { name: 'Lo pagué' }).first().click();

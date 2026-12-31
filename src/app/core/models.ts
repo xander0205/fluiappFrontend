@@ -31,14 +31,14 @@ export interface Attachment { id: string; fileName: string; contentType: string;
 export interface AmortRow { number: number; dueDate: string; opening: number; installment: number; interest: number; principal: number; insurance: number; extra: number; totalPaid: number; closing: number }
 export interface AmortPlan { rows: AmortRow[]; totalInterest: number; totalInsurance: number; totalPaid: number; endDate: string }
 
-export interface BudgetRow { id: string; categoryId: string; category: string; userId: string | null; userName: string | null; amount: number; spent: number; remaining: number; percent: number | null; previousSpent: number; averageSpent: number; status: 'OK' | 'WARNING' | 'EXCEEDED'; advice: string | null }
+export interface BudgetRow { id: string | null; categoryId: string | null; category: string; userId: string | null; userName: string | null; amount: number; spent: number; remaining: number; percent: number | null; previousSpent: number; averageSpent: number; status: 'OK' | 'WARNING' | 'EXCEEDED'; advice: string | null; own: number | null; fixed: number; includes: string[]; counted: boolean }
 export interface BudgetMonth { month: string; budgeted: number; spent: number; remaining: number; unbudgeted: number; rows: BudgetRow[] }
 export interface Pocket { id: string; kind: 'POCKET' | 'GOAL'; name: string; accountId: string; account: string; targetAmount: number | null; targetDate: string | null; balance: number; percent: number | null; monthlyAverage: number; projected: string | null; requiredMonthly: number | null; status: string | null }
 export interface PocketMove { id: string; amount: number; movedOn: string; note: string | null; author: string }
 
 export type RecurringKind = 'INCOME' | 'EXPENSE' | 'OBLIGATION';
-export interface Recurring { id: string; kind: RecurringKind; name: string; amount: number; categoryId: string | null; category: string | null; accountId: string | null; account: string | null; debtAccountId: string | null; debtAccount: string | null; frequency: string; startDate: string; endDate: string | null; reminderDays: number; needsReview: boolean; isPrivate: boolean; active: boolean; autoSince: string | null }
-export interface Due { recurringId: string; kind: RecurringKind; name: string; amount: number; dueDate: string; overdue: boolean; reminderDays: number; categoryId: string | null; accountId: string | null; debtAccountId: string | null; needsReview: boolean; autoPost: boolean }
+export interface Recurring { id: string; kind: RecurringKind; name: string; amount: number; categoryId: string | null; category: string | null; accountId: string | null; account: string | null; debtAccountId: string | null; debtAccount: string | null; frequency: string; startDate: string; endDate: string | null; reminderDays: number; needsReview: boolean; isPrivate: boolean; active: boolean; autoSince: string | null; periodStart: string | null; periodEnd: string | null }
+export interface Due { recurringId: string; kind: RecurringKind; name: string; amount: number; dueDate: string; overdue: boolean; reminderDays: number; categoryId: string | null; accountId: string | null; debtAccountId: string | null; needsReview: boolean; autoPost: boolean; periodStart: string | null; periodEnd: string | null }
 
 export interface FlowStep { date: string; name: string; kind: string; amount: number; assumption: string | null; balance: number }
 export interface Deficit { from: string; to: string; lowest: number }
@@ -65,6 +65,8 @@ export interface TemplateRow { key: string; sheet: string; row: number; template
 export interface ImportResult { recurring: number; cards: number; transactions: number; budgets: number; skipped: number; notes: string[]; accounts: number; loans: number; assets: number; categories: number }
 
 export interface YearCell { month: number; budget: number | null; actual: number | null; interest: number; insurance: number; status: string }
-export interface YearCommitment { id: string; kind: RecurringKind; name: string; detail: string | null; active: boolean; budgeted: number; actual: number; difference: number | null; change: number | null; changePercent: number | null; estimated: number; cells: YearCell[] }
-export interface YearCategory { id: string; name: string; budgeted: number; actual: number; difference: number; estimated: number; cells: { month: number; budget: number; actual: number; fixed: number }[] }
-export interface BudgetYear { year: number; currentMonth: number; missing: number; expenseDifference: number; expenseEstimated: number; months: { month: number; incomeBudget: number; incomeActual: number; expenseBudget: number; expenseActual: number; debtBudget: number; debtActual: number }[]; commitments: YearCommitment[]; categories: YearCategory[]; loanDebt: number | null; staleLoans: number }
+export interface YearCommitment { id: string; kind: RecurringKind; name: string; detail: string | null; active: boolean; card: boolean; endDate: string | null; budgeted: number; actual: number; difference: number | null; change: number | null; changePercent: number | null; estimated: number; cells: YearCell[] }
+export interface YearCategory { id: string | null; name: string; budgeted: number; actual: number; difference: number; estimated: number; cells: { month: number; budget: number; own: number | null; actual: number; fixed: number }[] }
+export interface YearLine { kind: RecurringKind; name: string; includes: string[]; budget: number; actual: number }
+export interface YearMonth { month: number; incomeBudget: number; incomeActual: number; expenseBudget: number; expenseActual: number; debtBudget: number; debtActual: number; cardBudget: number; lines: YearLine[] }
+export interface BudgetYear { year: number; currentMonth: number; expenseDifference: number; expenseEstimated: number; months: YearMonth[]; commitments: YearCommitment[]; categories: YearCategory[]; loanDebt: number | null; staleLoans: number }
